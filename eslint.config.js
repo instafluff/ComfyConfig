@@ -6,39 +6,39 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { FlatCompat } from "@eslint/eslintrc";
 
-const __filename = fileURLToPath( import.meta.url );
-const __dirname = path.dirname( __filename );
-const compat = new FlatCompat( {
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const compat = new FlatCompat({
 	baseDirectory: __dirname,
 	recommendedConfig: js.configs.recommended,
-	allConfig: js.configs.all,
-} );
+	allConfig: js.configs.all
+});
 
 export default [
-	...compat.extends( "comfycase" ),
+	...compat.extends("comfycase"),
 	{
-		ignores: [ "build/**", "dist/**" ],
+		ignores: ["build/**", "dist/**"],
 	},
 	{
-		files: [ "**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}" ],
+		files: ["**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}"],
 		languageOptions: {
 			parser: tsParser,
 			parserOptions: {
 				ecmaVersion: "latest",
-				sourceType: "module",
+				sourceType: "module"
 			},
 			globals: {
-			...globals.browser,
-			...globals.node,
-			...globals.es2021,
-			},
+				...globals.browser,
+				...globals.node,
+				...globals.es2021
+			}
 		},
 		plugins: {
-			"@typescript-eslint": typescriptPlugin,
+			"@typescript-eslint": typescriptPlugin
 		},
 		rules: {
 			"no-unused-vars": "off",
-			"@typescript-eslint/no-unused-vars": [ "warn" ],
-		},
-	},
+			"@typescript-eslint/no-unused-vars": ["warn"]
+		}
+	}
 ];
