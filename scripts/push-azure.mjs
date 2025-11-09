@@ -14,12 +14,12 @@ async function main() {
 
 	const configPath = path.resolve( process.cwd(), args.path ?? "config/features.json" );
 	const raw = await readFile( configPath, "utf8" );
-	const document = JSON.parse( raw );
+	const config = JSON.parse( raw );
 
-	const { validateFeatureDocument } = await import( new URL( "../build/validate.js", import.meta.url ) );
+	const { validateFeatureConfig } = await import( new URL( "../build/validate.js", import.meta.url ) );
 
-	if( !validateFeatureDocument( document ) ) {
-		throw new Error( `Feature document at ${configPath} failed validation.` );
+	if( !validateFeatureConfig( config ) ) {
+		throw new Error( `Feature config at ${configPath} failed validation.` );
 	}
 
 	const credential = new DefaultAzureCredential();
@@ -32,7 +32,7 @@ async function main() {
 	const desiredFeatureKeys = new Set();
 	const desiredAllowlistKeys = new Set();
 
-	for( const feature of document.features ) {
+	for( const feature of config.features ) {
 		const featureKey = `.appconfig.featureflag@${feature.name}`;
 		desiredFeatureKeys.add( featureKey );
 
@@ -85,7 +85,7 @@ async function main() {
 		}
 	}
 
-	if( document.version ) {
+	if( config.version ) {
 		const versionKey = "ComfyConfig:Version";
 		if( dryRun ) {
 			report( `SET ${versionKey}` );
@@ -95,7 +95,7 @@ async function main() {
 				key: versionKey,
 				label,
 				contentType: "text/plain",
-				value: document.version,
+				value: config.version,
 			} );
 		}
 	}

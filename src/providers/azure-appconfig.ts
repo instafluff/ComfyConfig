@@ -1,7 +1,8 @@
 import { DefaultAzureCredential } from "@azure/identity";
 import { AppConfigurationClient } from "@azure/app-configuration";
-import type { FeatureDocument, FeatureFlag } from "../types.js";
+import type { FeatureConfig, FeatureFlag } from "../types.js";
 import type { ConfigProvider } from "./base.js";
+import { normalizeConfig } from "./config.js";
 
 export class AzureAppConfigProvider implements ConfigProvider {
 	private readonly client: AppConfigurationClient;
@@ -10,7 +11,7 @@ export class AzureAppConfigProvider implements ConfigProvider {
 		this.client = new AppConfigurationClient( endpoint, new DefaultAzureCredential() );
 	}
 
-	async load(): Promise<FeatureDocument> {
+	async load( _userId?: string ): Promise<FeatureConfig> {
 		const features: FeatureFlag[] = [];
 
 		const featureIterator = this.client.listConfigurationSettings( {
@@ -66,6 +67,7 @@ export class AzureAppConfigProvider implements ConfigProvider {
 			}
 		}
 
-		return { features };
+		const config: FeatureConfig = { features };
+		return normalizeConfig( config );
 	}
 }

@@ -3,13 +3,13 @@ import { FileConfigProvider } from "./file.js";
 import { HttpConfigProvider } from "./http.js";
 import { MemoryConfigProvider } from "./memory.js";
 import type { ConfigProvider } from "./base.js";
-import type { FeatureDocument } from "../types.js";
+import type { FeatureConfig } from "../types.js";
 
 export type ProviderOptions =
 	| { kind: "azure"; endpoint: string }
 	| { kind: "http"; endpoint: string; authToken?: string }
 	| { kind: "file"; path: string }
-	| { kind: "memory"; document: FeatureDocument };
+	| { kind: "memory"; config: FeatureConfig };
 
 export function resolveProvider( provider: ProviderOptions | ConfigProvider ): ConfigProvider {
 	if( isProvider( provider ) ) {
@@ -24,7 +24,7 @@ export function resolveProvider( provider: ProviderOptions | ConfigProvider ): C
 	case "file":
 		return new FileConfigProvider( provider.path );
 	case "memory":
-		return new MemoryConfigProvider( provider.document );
+		return new MemoryConfigProvider( provider.config );
 	default:
 		throw new Error( "Unsupported provider kind" );
 	}

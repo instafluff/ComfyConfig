@@ -1,4 +1,4 @@
-import type { FeatureDocument, FeatureFlag } from "./types.js";
+import type { FeatureConfig, FeatureFlag } from "./types.js";
 
 export function validateFeatureFlag( candidate: unknown ): candidate is FeatureFlag {
 	if( !candidate || typeof candidate !== "object" ) {
@@ -34,12 +34,12 @@ export function validateFeatureFlag( candidate: unknown ): candidate is FeatureF
 	return true;
 }
 
-export function validateFeatureDocument( candidate: unknown ): candidate is FeatureDocument {
+export function validateFeatureConfig( candidate: unknown ): candidate is FeatureConfig {
 	if( !candidate || typeof candidate !== "object" ) {
 		return false;
 	}
 
-	const doc = candidate as FeatureDocument;
+	const doc = candidate as FeatureConfig;
 
 	if( !Array.isArray( doc.features ) ) {
 		return false;

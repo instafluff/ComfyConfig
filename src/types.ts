@@ -5,7 +5,7 @@ export type FeatureFlag = {
   allowlist?: string[];
 };
 
-export type FeatureDocument = {
+export type FeatureConfig = {
   features: FeatureFlag[];
   version?: string;
 };

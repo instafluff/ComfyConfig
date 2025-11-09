@@ -13,9 +13,11 @@ const handler = createAzureFunctionHandler( {
 		kind: "azure",
 		endpoint,
 	},
-	beforeSend: ( document, request ) => {
+	resolveUserId: ( request ) =>
+		request.headers[ "x-ms-client-principal-name" ] ?? request.headers[ "x-user-id" ],
+	beforeSend: ( config, request ) => {
 		// Apply any last-mile filtering here (e.g., per-tenant trimming).
-		return document;
+		return config;
 	},
 	onError: ( error ) => {
 		console.error( "Failed to load feature configuration", error );

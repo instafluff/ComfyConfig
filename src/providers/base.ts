@@ -1,5 +1,5 @@
-import type { FeatureDocument } from "../types.js";
+import type { FeatureConfig } from "../types.js";
 
 export interface ConfigProvider {
-  load(): Promise<FeatureDocument>;
+	load( userId?: string ): Promise<FeatureConfig>;
 }

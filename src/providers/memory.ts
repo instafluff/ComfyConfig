@@ -1,14 +1,15 @@
-import type { FeatureDocument } from "../types.js";
+import type { FeatureConfig } from "../types.js";
 import type { ConfigProvider } from "./base.js";
+import { normalizeConfig } from "./config.js";
 
 export class MemoryConfigProvider implements ConfigProvider {
-	constructor( private document: FeatureDocument ) {}
+	constructor( private config: FeatureConfig ) {}
 
-	async load(): Promise<FeatureDocument> {
-		return this.document;
+	async load( _userId?: string ): Promise<FeatureConfig> {
+		return normalizeConfig( this.config );
 	}
 
-	update( document: FeatureDocument ) {
-		this.document = document;
+	update( config: FeatureConfig ) {
+		this.config = config;
 	}
 }

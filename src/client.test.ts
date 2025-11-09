@@ -1,11 +1,11 @@
 import { ConfigClient } from "./client.js";
 import type { ConfigProvider } from "./providers/base.js";
-import type { FeatureDocument } from "./types.js";
+import type { FeatureConfig } from "./types.js";
 import { createTestConfigClient } from "./index.js";
 
 describe( "ConfigClient", () => {
 	test( "debug() exposes snapshot metadata without sensitive data", async () => {
-		const document: FeatureDocument = {
+		const config: FeatureConfig = {
 			version: "v-test",
 			features: [
 				{
@@ -16,7 +16,7 @@ describe( "ConfigClient", () => {
 			],
 		};
 
-		const client = await createTestConfigClient( document, {
+		const client = await createTestConfigClient( config, {
 			userId: "jane@example.com",
 			ttlMs: 1_000,
 		} );
@@ -34,7 +34,7 @@ describe( "ConfigClient", () => {
 	} );
 
 	test( "stale-on-error holds previous snapshot until refresh succeeds", async () => {
-		const initialDocument: FeatureDocument = {
+		const initialConfig: FeatureConfig = {
 			version: "v1",
 			features: [
 				{
@@ -44,7 +44,7 @@ describe( "ConfigClient", () => {
 			],
 		};
 
-		const provider = new FlakyProvider( initialDocument );
+		const provider = new FlakyProvider( initialConfig );
 
 		const client = await ConfigClient.create( {
 			provider,
@@ -54,7 +54,7 @@ describe( "ConfigClient", () => {
 
 		expect( await client.isEnabled( "supportChat" ) ).toBe( true );
 
-		const disabledDocument: FeatureDocument = {
+		const disabledConfig: FeatureConfig = {
 			version: "v2",
 			features: [
 				{
@@ -64,7 +64,7 @@ describe( "ConfigClient", () => {
 			],
 		};
 
-		provider.setDocument( disabledDocument );
+		provider.setConfig( disabledConfig );
 		provider.fail( "service outage" );
 
 		await wait( 20 );
@@ -85,33 +85,51 @@ describe( "ConfigClient", () => {
 		expect( await client.isEnabled( "supportChat" ) ).toBe( false );
 	} );
 
-	test( "getDocument() returns a fresh copy of the latest snapshot", async () => {
-		const document: FeatureDocument = {
+	test( "getConfig() returns a fresh copy of the latest snapshot", async () => {
+		const config: FeatureConfig = {
 			version: "v-copy",
 			features: [
 				{ name: "beta", enabled: true, allowlist: [ "a@example.com" ] },
 			],
 		};
 
-		const client = await createTestConfigClient( document );
-		const result = await client.getDocument();
+		const client = await createTestConfigClient( config );
+		const result = await client.getConfig();
 
-		expect( result ).toEqual( document );
-		expect( result.features[ 0 ] ).not.toBe( document.features[ 0 ] );
-		expect( result.features[ 0 ].allowlist ).not.toBe( document.features[ 0 ].allowlist );
+		expect( result ).toEqual( config );
+		expect( result.features[ 0 ] ).not.toBe( config.features[ 0 ] );
+		expect( result.features[ 0 ].allowlist ).not.toBe( config.features[ 0 ].allowlist );
+	} );
+
+	test( "passes the user id to the provider during refresh", async () => {
+		const config: FeatureConfig = {
+			version: "v-tracking",
+			features: [
+				{ name: "public", enabled: true },
+			],
+		};
+
+		const provider = new TrackingProvider( config );
+
+		await ConfigClient.create( {
+			provider,
+			userId: "user-123",
+		} );
+
+		expect( provider.lastUserId ).toBe( "user-123" );
 	} );
 } );
 
 class FlakyProvider implements ConfigProvider {
-	private document: FeatureDocument;
+	private config: FeatureConfig;
 	private failureMessage?: string;
 
-	constructor( initialDocument: FeatureDocument ) {
-		this.document = initialDocument;
+	constructor( initialConfig: FeatureConfig ) {
+		this.config = initialConfig;
 	}
 
-	setDocument( nextDocument: FeatureDocument ) {
-		this.document = nextDocument;
+	setConfig( nextConfig: FeatureConfig ) {
+		this.config = nextConfig;
 	}
 
 	fail( message: string ) {
@@ -122,12 +140,23 @@ class FlakyProvider implements ConfigProvider {
 		this.failureMessage = undefined;
 	}
 
-	async load(): Promise<FeatureDocument> {
+	async load( _userId?: string ): Promise<FeatureConfig> {
 		if( this.failureMessage ) {
 			throw new Error( this.failureMessage );
 		}
 
-		return this.document;
+		return this.config;
+	}
+}
+
+class TrackingProvider implements ConfigProvider {
+	public lastUserId?: string;
+
+	constructor( private readonly config: FeatureConfig ) {}
+
+	async load( userId?: string ): Promise<FeatureConfig> {
+		this.lastUserId = userId;
+		return this.config;
 	}
 }
 

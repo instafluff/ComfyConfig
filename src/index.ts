@@ -1,7 +1,7 @@
 import { ConfigClient, type ConfigClientOptions } from "./client.js";
 import { MemoryConfigProvider, resolveProvider } from "./providers/index.js";
 import type { ConfigProvider } from "./providers/base.js";
-import type { FeatureDocument } from "./types.js";
+import type { FeatureConfig } from "./types.js";
 import type { ProviderOptions } from "./providers/resolve.js";
 
 export async function createConfigClient( options: {
@@ -22,10 +22,10 @@ export async function createConfigClient( options: {
 }
 
 export async function createTestConfigClient(
-	document: FeatureDocument,
+	config: FeatureConfig,
 	options?: { userId?: string; ttlMs?: number },
 ): Promise<ConfigClient> {
-	const provider = new MemoryConfigProvider( document );
+	const provider = new MemoryConfigProvider( config );
 
 	return ConfigClient.create( {
 		userId: options?.userId,
@@ -45,7 +45,7 @@ function withAuthToken( provider: ProviderOptions, authToken?: string ): ConfigP
 export { ConfigClient };
 export type { ConfigClientOptions } from "./client.js";
 export type {
-	FeatureDocument,
+	FeatureConfig,
 	FeatureFlag,
 	DebugSnapshot,
 } from "./types.js";
@@ -57,4 +57,4 @@ export {
 	MemoryConfigProvider,
 } from "./providers/index.js";
 export type { ProviderOptions } from "./providers/resolve.js";
-export { validateFeatureDocument, validateFeatureFlag } from "./validate.js";
+export { validateFeatureConfig, validateFeatureFlag } from "./validate.js";

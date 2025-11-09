@@ -1,7 +1,8 @@
 import { evaluateFeature } from "./evaluator.js";
+import { cloneConfig, normalizeConfig } from "./providers/config.js";
 import type { ConfigProvider } from "./providers/base.js";
-import type { FeatureDocument, FeatureFlag, DebugSnapshot } from "./types.js";
-import { validateFeatureDocument } from "./validate.js";
+import type { FeatureConfig, FeatureFlag, DebugSnapshot } from "./types.js";
+import { validateFeatureConfig } from "./validate.js";
 
 export type ConfigClientOptions = {
   userId?: string;
@@ -14,7 +15,7 @@ export class ConfigClient {
 	private readonly provider: ConfigProvider;
 	private readonly ttlMs: number;
 	private lastLoaded = 0;
-	private snapshot: FeatureDocument = { features: [] };
+	private snapshot: FeatureConfig = { features: [] };
 	private lastError?: Error;
 	private lastErrorAt?: number;
 
@@ -37,23 +38,19 @@ export class ConfigClient {
 	}
 
 	getAllFeatures(): FeatureFlag[] {
-		return this.snapshot.features.map( ( feature ) => ( { ...feature } ) );
+		return this.snapshot.features.map( ( feature ) => ( {
+			...feature,
+			allowlist: feature.allowlist ? [ ...feature.allowlist ] : undefined,
+		} ) );
 	}
 
 	async forceRefresh(): Promise<void> {
 		await this.refresh();
 	}
 
-	async getDocument(): Promise<FeatureDocument> {
+	async getConfig(): Promise<FeatureConfig> {
 		await this.ensureFresh();
-
-	return {
-		version: this.snapshot.version,
-		features: this.snapshot.features.map( ( feature ) => ( {
-			...feature,
-			allowlist: feature.allowlist ? [ ...feature.allowlist ] : undefined,
-		} ) ),
-	};
+		return cloneConfig( this.snapshot );
 	}
 
 	debug(): DebugSnapshot {
@@ -84,21 +81,14 @@ export class ConfigClient {
 	}
 
 	private async refresh(): Promise<void> {
-		const document = await this.provider.load();
+		const config = await this.provider.load( this.userId );
 
-		if( !validateFeatureDocument( document ) ) {
-			throw new Error( "Invalid feature document received from provider" );
+		if( !validateFeatureConfig( config ) ) {
+			throw new Error( "Invalid feature config received from provider" );
 		}
 
-		const cleaned: FeatureDocument = {
-			version: document.version,
-			features: document.features.map( ( feature ) => ( {
-				...feature,
-				allowlist: feature.allowlist ? Array.from( new Set( feature.allowlist ) ) : undefined,
-			} ) ),
-		};
-
-		this.snapshot = cleaned;
+		const normalized = normalizeConfig( config );
+		this.snapshot = normalized;
 		this.lastLoaded = Date.now();
 		this.lastError = undefined;
 		this.lastErrorAt = undefined;

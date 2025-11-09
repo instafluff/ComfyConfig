@@ -16,6 +16,7 @@ type Flag =
 	| "port"
 	| "host"
 	| "config"
+	| "userHeader"
 	| "help"
 	| "version";
 
@@ -29,6 +30,7 @@ type HookExports = {
 	beforeSend?: ConfigServiceOptions["beforeSend"];
 	onError?: ConfigServiceOptions["onError"];
 	middlewares?: ConfigServiceOptions["middlewares"];
+	resolveUserId?: ConfigServiceOptions["resolveUserId"];
 };
 
 async function main(): Promise<void> {
@@ -99,6 +101,7 @@ function parseCliArgs( argv: string[] ): ParsedArgs {
 		"--port": "port",
 		"--host": "host",
 		"--config": "config",
+		"--user-header": "userHeader",
 		"--help": "help",
 		"-h": "help",
 		"--version": "version",
@@ -175,6 +178,7 @@ async function buildServiceOptions( values: ParsedArgs["values"] ): Promise<Conf
 	const route = values.route ?? process.env.COMFYCONFIG_ROUTE;
 	const authToken = values.token ?? process.env.COMFYCONFIG_TOKEN;
 	const hooksModule = values.config ?? process.env.COMFYCONFIG_CONFIG;
+ 	const userHeader = values.userHeader ?? process.env.COMFYCONFIG_USER_HEADER;
 
 	const options: ConfigServiceOptions = {
 		provider,
@@ -197,6 +201,15 @@ async function buildServiceOptions( values: ParsedArgs["values"] ): Promise<Conf
 		if( hooks.middlewares ) {
 			options.middlewares = hooks.middlewares;
 		}
+
+		if( hooks.resolveUserId ) {
+			options.resolveUserId = hooks.resolveUserId;
+		}
+	}
+
+	if( !options.resolveUserId && userHeader ) {
+		const headerName = userHeader.toLowerCase();
+		options.resolveUserId = ( request ) => request.headers[ headerName ];
 	}
 
 	return options;
@@ -273,8 +286,9 @@ async function loadHookModule( modulePath: string ): Promise<HookExports> {
 	const beforeSend = selectFunction( imported.beforeSend, candidate.beforeSend );
 	const onError = selectFunction( imported.onError, candidate.onError );
 	const middlewares = selectMiddlewareArray( imported.middlewares ?? candidate.middlewares );
+	const resolveUserId = selectFunction( imported.resolveUserId, candidate.resolveUserId );
 
-	return { beforeSend, onError, middlewares };
+	return { beforeSend, onError, middlewares, resolveUserId };
 }
 
 function selectFunction<T extends ( ...args: any[] ) => any>(
@@ -324,6 +338,7 @@ function printHelp(): void {
 		`  --port <number>                Port to listen on (default: 3000).\n` +
 		`  --host <hostname>              Host to bind (default: 0.0.0.0).\n` +
 		`  --config <module>              Module exporting beforeSend/middlewares hooks.\n` +
+		`  --user-header <name>           Header used to resolve the user id.\n` +
 		`  -h, --help                     Show this help.\n` +
 		`  -v, --version                  Show CLI version.\n`;
 

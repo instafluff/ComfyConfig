@@ -6,7 +6,7 @@ describe( "createConfigClient", () => {
 			userId: "jane@example.com",
 			provider: {
 				kind: "memory",
-				document: {
+				config: {
 					version: "test",
 					features: [
 						{

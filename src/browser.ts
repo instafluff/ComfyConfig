@@ -2,12 +2,12 @@ import { ConfigClient, type ConfigClientOptions } from "./client.js";
 import { evaluateFeature } from "./evaluator.js";
 import { HttpConfigProvider } from "./providers/http.js";
 import { MemoryConfigProvider } from "./providers/memory.js";
-import type { FeatureDocument } from "./types.js";
-import { validateFeatureDocument, validateFeatureFlag } from "./validate.js";
+import type { FeatureConfig } from "./types.js";
+import { validateFeatureConfig, validateFeatureFlag } from "./validate.js";
 
 export type BrowserProviderOptions =
-  | { kind: "http"; endpoint: string; authToken?: string }
-  | { kind: "memory"; document: FeatureDocument };
+	| { kind: "http"; endpoint: string; authToken?: string }
+	| { kind: "memory"; config: FeatureConfig };
 
 export async function createConfigClient( options: {
   userId?: string;
@@ -27,10 +27,10 @@ export async function createConfigClient( options: {
 }
 
 export async function createTestConfigClient(
-	document: FeatureDocument,
+	config: FeatureConfig,
 	options?: { userId?: string; ttlMs?: number },
 ): Promise<ConfigClient> {
-	const provider = new MemoryConfigProvider( document );
+	const provider = new MemoryConfigProvider( config );
 
 	return ConfigClient.create( {
 		userId: options?.userId,
@@ -44,12 +44,12 @@ function createProvider( provider: BrowserProviderOptions, authToken?: string ) 
 	case "http":
 		return new HttpConfigProvider( provider.endpoint, authToken ?? provider.authToken );
 	case "memory":
-		return new MemoryConfigProvider( provider.document );
+		return new MemoryConfigProvider( provider.config );
 	}
 }
 
 export { ConfigClient };
 export { evaluateFeature };
 export { HttpConfigProvider, MemoryConfigProvider };
-export { validateFeatureDocument, validateFeatureFlag };
-export type { FeatureDocument };
+export { validateFeatureConfig, validateFeatureFlag };
+export type { FeatureConfig };

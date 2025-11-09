@@ -147,7 +147,7 @@ Outputs land in `build/`:
 
 ## Feature Service
 
-Serve the same feature document through a lightweight Express app, perfect for local development, Azure Functions, or containerised gateways. Import the backend helpers from the dedicated server entry so the client bundle stays slim:
+Serve the same feature config through a lightweight Express app, perfect for local development, Azure Functions, or containerised gateways. Import the backend helpers from the dedicated server entry so the client bundle stays slim:
 
 ```ts
 import { createConfigServer } from "comfyconfig/server";
@@ -157,6 +157,7 @@ const app = await createConfigServer({
 		kind: "file",
 		path: "./config/features.json"
 	},
+	resolveUserId: ( request ) => request.headers[ "x-ms-client-principal-name" ] ?? request.headers[ "x-user-id" ],
 	middlewares: [
 		(req, _res, next) => {
 			if( !req.headers.authorization ) {
@@ -169,6 +170,8 @@ const app = await createConfigServer({
 
 app.listen( 4000, () => console.log( "Feature config ready" ) );
 ```
+
+The handler only returns flags that are active for the resolved user. By default ComfyConfig looks for `x-user-id`, `x-ms-client-principal-name`, or `x-client-principal-name` and responds with `401` if none are present. Override `resolveUserId` when you need to derive the user from a JWT, cookie, or session store.
 
 Need a one-liner instead? Call the convenience helper:
 
@@ -186,12 +189,12 @@ await startConfigServer({
 Skip the boilerplate and launch the gateway directly from the terminal. The CLI ships with the package so `npx` works out of the box:
 
 ```bash
-npx comfyconfig serve --provider file --file ./config/features.json --port 4000
+npx comfyconfig serve --provider file --file ./config/features.json --port 4000 --user-header x-user-id
 ```
 
 Environment variables mirror the flags (`COMFYCONFIG_PROVIDER`, `COMFYCONFIG_ENDPOINT`, `COMFYCONFIG_FILE`, etc.), making it easy to wrap this in Docker or a Procfile.
 
-Need custom authentication or payload trimming? Supply a hook module that exports Express middleware and/or a `beforeSend` transformer:
+Need custom authentication or payload trimming? Supply a hook module that exports Express middleware, a user resolver, and/or a `beforeSend` transformer:
 
 ```js
 // server-hooks.js
@@ -204,9 +207,13 @@ export const middlewares = [
 	},
 ];
 
-export const beforeSend = ( document, request ) => ({
-	...document,
-	features: document.features.filter( ( feature ) => feature.enabled || request.headers[ "x-debug" ] === "1" ),
+export const resolveUserId = ( request ) =>
+	request.headers[ "x-ms-client-principal-name" ]
+		?? request.headers[ "x-user-id" ];
+
+export const beforeSend = ( config, request ) => ({
+	...config,
+	features: config.features.filter( ( feature ) => feature.enabled || request.headers[ "x-debug" ] === "1" ),
 });
 ```
 
@@ -226,7 +233,8 @@ const handler = createAzureFunctionHandler({
 	provider: {
 		kind: "azure",
 		endpoint: process.env.APP_CONFIG_ENDPOINT!
-	}
+	},
+	resolveUserId: ( request ) => request.headers[ "x-ms-client-principal-name" ]
 });
 
 app.http("get-config", {
@@ -235,7 +243,7 @@ app.http("get-config", {
 });
 ```
 
-Use the optional `beforeSend` hook to trim or transform the document per request, and pass any Express middleware (CORS, auth, logging) via the `middlewares` array for maximum flexibility.
+Use the optional `beforeSend` hook to trim or transform the config per request, and pass any Express middleware (CORS, auth, logging) via the `middlewares` array for maximum flexibility.
 
 Looking for a starting point? Copy the scaffold in `templates/azure-function/get-config/` which includes `function.json`, an example handler, and notes on wiring Managed Identity.
 
@@ -258,7 +266,7 @@ Outputs include the `endpoint` and the managed identity principal ID you can aut
 
 ### 2. Push features.json during CI/CD
 
-The repo ships a helper script that syncs `config/features.json` into Azure App Configuration using `DefaultAzureCredential` (great for GitHub Actions OIDC, Azure DevOps, or local `az login`). It keeps feature flags and allowlists aligned, writes the document version, and can clean up orphaned keys.
+The repo ships a helper script that syncs `config/features.json` into Azure App Configuration using `DefaultAzureCredential` (great for GitHub Actions OIDC, Azure DevOps, or local `az login`). It keeps feature flags and allowlists aligned, writes the config version, and can clean up orphaned keys.
 
 ```bash
 # requires `npm run build` so the validator is compiled
@@ -274,7 +282,7 @@ Useful flags:
 - `--path` – override the JSON source file (defaults to `config/features.json`).
 - `--label` – isolate environments (`production`, `staging`, etc.).
 - `--dry-run` – print operations without making changes.
-- `--prune` – delete feature flag or allowlist keys that no longer exist in the document.
+- `--prune` – delete feature flag or allowlist keys that no longer exist in the config.
 
 ### 3. Example GitHub Actions job
 
@@ -307,5 +315,5 @@ Swap in your preferred CI runner or authentication flow—the script only needs 
 
 - Keep `config/features.json` in the repo and review changes like code.
 - Use `createConfigClient` with `kind: "azure"` on the server for direct MSI access.
-- Frontends should call a lightweight gateway that authenticates the user, trims the response, and returns a validated feature document.
+- Frontends should call a lightweight gateway that authenticates the user, trims the response, and returns a validated feature config.
 - Monitor `client.debug()` in health endpoints or status pages to detect stale snapshots early.

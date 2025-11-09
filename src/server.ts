@@ -8,8 +8,8 @@ import express, {
 import type { Server } from "node:http";
 import { ConfigClient } from "./client.js";
 import type { ConfigProvider } from "./providers/base.js";
-import { resolveProvider, type ProviderOptions } from "./providers/index.js";
-import type { FeatureDocument } from "./types.js";
+import { resolveProvider, type ProviderOptions, filterConfigForUser } from "./providers/index.js";
+import type { FeatureConfig } from "./types.js";
 
 type RequestShape = {
 	method: string;
@@ -19,9 +19,11 @@ type RequestShape = {
 	body?: unknown;
 };
 
-type BeforeSendHook = ( document: FeatureDocument, request: RequestShape ) => FeatureDocument | Promise<FeatureDocument>;
+type BeforeSendHook = ( config: FeatureConfig, request: RequestShape ) => FeatureConfig | Promise<FeatureConfig>;
 
 type ErrorHook = ( error: unknown, request: RequestShape ) => void;
+
+type UserResolver = ( request: RequestShape ) => string | undefined;
 
 export type ConfigServiceOptions = {
 	provider: ProviderOptions | ConfigProvider;
@@ -31,6 +33,7 @@ export type ConfigServiceOptions = {
 	beforeSend?: BeforeSendHook;
 	onError?: ErrorHook;
 	authToken?: string;
+ 	resolveUserId?: UserResolver;
 };
 
 export async function createConfigRouter( options: ConfigServiceOptions ): Promise<Router> {
@@ -89,14 +92,29 @@ export function createAzureFunctionHandler( options: ConfigServiceOptions ): Azu
 		provider: resolvedProvider,
 		ttlMs: options.ttlMs,
 	} );
-	const beforeSend = options.beforeSend ?? ( ( document ) => document );
+	const beforeSend = options.beforeSend ?? ( ( config ) => config );
 	const onError = options.onError ?? ( () => {} );
+ 	const resolveUserId = options.resolveUserId ?? defaultUserResolver;
 
 	return async ( context, req ) => {
 		try {
 			const client = await clientPromise;
-			const document = await client.getDocument();
-			const response = await beforeSend( document, toRequestShape( req ) );
+			const requestShape = toRequestShape( req );
+			const userId = resolveUserId( requestShape );
+
+			if( userId === undefined ) {
+				context.res = {
+					status: 401,
+					headers: {
+						"content-type": "application/json; charset=utf-8",
+					},
+					body: { error: "Missing user identity" },
+				};
+				return;
+			}
+			const sourceConfig = await client.getConfig();
+			const filtered = filterConfigForUser( sourceConfig, userId );
+			const response = await beforeSend( filtered, requestShape );
 
 			context.res = {
 				status: 200,
@@ -107,7 +125,8 @@ export function createAzureFunctionHandler( options: ConfigServiceOptions ): Azu
 			};
 		}
 		catch( error ) {
-			onError( error, toRequestShape( req ) );
+			const requestShape = toRequestShape( req );
+			onError( error, requestShape );
 			context.log?.( error instanceof Error ? error : new Error( String( error ) ) );
 			context.res = {
 				status: 500,
@@ -126,17 +145,27 @@ async function buildHandler( options: ConfigServiceOptions ): Promise<RequestHan
 		provider: resolvedProvider,
 		ttlMs: options.ttlMs,
 	} );
-	const beforeSend = options.beforeSend ?? ( ( document ) => document );
+	const beforeSend = options.beforeSend ?? ( ( config ) => config );
 	const onError = options.onError ?? ( () => {} );
+ 	const resolveUserId = options.resolveUserId ?? defaultUserResolver;
 
 	return async ( req: Request, res: Response ): Promise<void> => {
 		try {
-			const document = await client.getDocument();
-			const response = await beforeSend( document, toRequestShape( req ) );
+			const requestShape = toRequestShape( req );
+			const userId = resolveUserId( requestShape );
+
+			if( userId === undefined ) {
+				res.status( 401 ).json( { error: "Missing user identity" } );
+				return;
+			}
+			const sourceConfig = await client.getConfig();
+			const filtered = filterConfigForUser( sourceConfig, userId );
+			const response = await beforeSend( filtered, requestShape );
 			res.json( response );
 		}
 		catch( error ) {
-			onError( error, toRequestShape( req ) );
+			const requestShape = toRequestShape( req );
+			onError( error, requestShape );
 			res.status( 500 ).json( { error: "Failed to load feature configuration" } );
 		}
 	};
@@ -217,3 +246,10 @@ function normaliseQuery( query: Request["query"] | AzureFunctionRequest["query"]
 
 	return result;
 }
+
+const defaultUserResolver: UserResolver = ( request ) => {
+	return request.headers[ "x-user-id" ]
+		?? request.headers[ "x-ms-client-principal-name" ]
+		?? request.headers[ "x-client-principal-name" ]
+		?? undefined;
+};
