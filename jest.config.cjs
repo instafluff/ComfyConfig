@@ -1,5 +1,5 @@
 module.exports = {
   testEnvironment: "node",
-  testMatch: ["**/build/__tests__/**/*.test.js"],
+  testMatch: ["**/build/**/*.test.js"],
   transform: {}
 };

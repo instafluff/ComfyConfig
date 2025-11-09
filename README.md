@@ -117,6 +117,72 @@ Run the automated test suite:
 npm test
 ```
 
+This runs the production build and executes the co-located `*.test.ts` files that live beside each module. Add new cases next to the code they verify so context stays close.
+
+## Ship Flags Through Azure Pipelines
+
+### 1. Provision App Configuration (Bicep)
+
+Deploy `infra/appconfig.bicep` to your Azure subscription. It creates an App Configuration instance with a system-assigned managed identity and can optionally grant `App Configuration Data Reader` to a caller:
+
+```bash
+az deployment group create \
+	--resource-group my-rg \
+	--template-file infra/appconfig.bicep \
+	--parameters \
+		name=my-comfyconfig \
+		readerPrincipalId=<OBJECT_ID_OF_CALLER>
+```
+
+Outputs include the `endpoint` and the managed identity principal ID you can authorize elsewhere.
+
+### 2. Push features.json during CI/CD
+
+The repo ships a helper script that syncs `config/features.json` into Azure App Configuration using `DefaultAzureCredential` (great for GitHub Actions OIDC, Azure DevOps, or local `az login`). It keeps feature flags and allowlists aligned, writes the document version, and can clean up orphaned keys.
+
+```bash
+# requires `npm run build` so the validator is compiled
+npm run build
+npm run sync:azure -- \
+	--endpoint https://my-comfyconfig.azconfig.io \
+	--label production \
+	--prune
+```
+
+Useful flags:
+
+- `--path` – override the JSON source file (defaults to `config/features.json`).
+- `--label` – isolate environments (`production`, `staging`, etc.).
+- `--dry-run` – print operations without making changes.
+- `--prune` – delete feature flag or allowlist keys that no longer exist in the document.
+
+### 3. Example GitHub Actions job
+
+```yaml
+jobs:
+	sync-flags:
+		runs-on: ubuntu-latest
+		permissions:
+			id-token: write
+			contents: read
+		steps:
+			- uses: actions/checkout@v4
+			- uses: actions/setup-node@v4
+				with:
+					node-version: 20
+			- run: npm ci
+			- run: npm run build
+			- name: Login to Azure
+				uses: azure/login@v2
+				with:
+					client-id: ${{ secrets.AZURE_CLIENT_ID }}
+					tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+					subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+			- run: npm run sync:azure -- --endpoint https://my-comfyconfig.azconfig.io --label production --prune
+```
+
+Swap in your preferred CI runner or authentication flow—the script only needs a valid Azure credential in the environment.
+
 ## Production Checklist
 
 - Keep `config/features.json` in the repo and review changes like code.

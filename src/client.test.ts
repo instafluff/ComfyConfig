@@ -1,10 +1,10 @@
-import { ConfigClient } from "../client.js";
-import type { ConfigProvider } from "../providers/base.js";
-import type { FeatureDocument } from "../types.js";
-import { createTestConfigClient } from "../index.js";
+import { ConfigClient } from "./client.js";
+import type { ConfigProvider } from "./providers/base.js";
+import type { FeatureDocument } from "./types.js";
+import { createTestConfigClient } from "./index.js";
 
-describe("ConfigClient debugging", () => {
-  test("debug snapshot reports last load metadata", async () => {
+describe("ConfigClient", () => {
+  test("debug() exposes snapshot metadata without sensitive data", async () => {
     const document: FeatureDocument = {
       version: "v-test",
       features: [
@@ -30,9 +30,10 @@ describe("ConfigClient debugging", () => {
     expect(snapshot.featureCount).toBe(1);
     expect(snapshot.version).toBe("v-test");
     expect(snapshot.lastError).toBeUndefined();
+    expect(snapshot).not.toHaveProperty("provider");
   });
 
-  test("stale-on-error preserves last good snapshot and reports failure", async () => {
+  test("stale-on-error holds previous snapshot until refresh succeeds", async () => {
     const initialDocument: FeatureDocument = {
       version: "v1",
       features: [
@@ -68,8 +69,7 @@ describe("ConfigClient debugging", () => {
 
     await wait(20);
 
-    const resultDuringOutage = await client.isEnabled("supportChat");
-    expect(resultDuringOutage).toBe(true);
+    expect(await client.isEnabled("supportChat")).toBe(true);
 
     const snapshotAfterFailure = client.debug();
     expect(snapshotAfterFailure.lastError).toBe("service outage");
@@ -77,15 +77,12 @@ describe("ConfigClient debugging", () => {
     expect(snapshotAfterFailure.version).toBe("v1");
 
     provider.clearFailure();
-
     await client.forceRefresh();
 
     const snapshotAfterRecovery = client.debug();
     expect(snapshotAfterRecovery.lastError).toBeUndefined();
     expect(snapshotAfterRecovery.version).toBe("v2");
-
-    const resultAfterRecovery = await client.isEnabled("supportChat");
-    expect(resultAfterRecovery).toBe(false);
+    expect(await client.isEnabled("supportChat")).toBe(false);
   });
 });
 
