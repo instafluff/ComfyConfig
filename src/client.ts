@@ -44,6 +44,18 @@ export class ConfigClient {
 		await this.refresh();
 	}
 
+	async getDocument(): Promise<FeatureDocument> {
+		await this.ensureFresh();
+
+	return {
+		version: this.snapshot.version,
+		features: this.snapshot.features.map( ( feature ) => ( {
+			...feature,
+			allowlist: feature.allowlist ? [ ...feature.allowlist ] : undefined,
+		} ) ),
+	};
+	}
+
 	debug(): DebugSnapshot {
 		return {
 			loadedAt: this.lastLoaded || null,

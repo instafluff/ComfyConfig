@@ -7,6 +7,7 @@ const root = process.cwd();
 const outDir = path.resolve( root, "build" );
 const entryModule = path.resolve( root, "src/index.ts" );
 const entryBrowser = path.resolve( root, "src/browser.ts" );
+const entryServer = path.resolve( root, "src/server.ts" );
 
 const builds = [
 	{
@@ -28,6 +29,16 @@ const builds = [
 		globalName: "ComfyConfig",
 		external: [],
 	},
+	{
+		name: "server",
+		entry: entryServer,
+		outfile: path.join( outDir, "server.js" ),
+		format: "esm",
+		platform: "node",
+		target: "node18",
+		external: [ "express", "@azure/app-configuration", "@azure/identity" ],
+		minify: false,
+	},
 ];
 
 await mkdir( outDir, { recursive: true } );
@@ -39,7 +50,7 @@ for( const config of builds ) {
 		bundle: true,
 		sourcemap: true,
 		metafile: true,
-		minify: true,
+		minify: config.minify ?? true,
 		format: config.format,
 		platform: config.platform,
 		target: config.target,

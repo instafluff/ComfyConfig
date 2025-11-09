@@ -84,6 +84,22 @@ describe( "ConfigClient", () => {
 		expect( snapshotAfterRecovery.version ).toBe( "v2" );
 		expect( await client.isEnabled( "supportChat" ) ).toBe( false );
 	} );
+
+	test( "getDocument() returns a fresh copy of the latest snapshot", async () => {
+		const document: FeatureDocument = {
+			version: "v-copy",
+			features: [
+				{ name: "beta", enabled: true, allowlist: [ "a@example.com" ] },
+			],
+		};
+
+		const client = await createTestConfigClient( document );
+		const result = await client.getDocument();
+
+		expect( result ).toEqual( document );
+		expect( result.features[ 0 ] ).not.toBe( document.features[ 0 ] );
+		expect( result.features[ 0 ].allowlist ).not.toBe( document.features[ 0 ].allowlist );
+	} );
 } );
 
 class FlakyProvider implements ConfigProvider {

@@ -145,6 +145,63 @@ Outputs land in `build/`:
 
 - `build/module.meta.json` / `build/browser.meta.json` – inspect size breakdowns when you need to chase down regressions.
 
+## Feature Service
+
+Serve the same feature document through a lightweight Express app, perfect for local development, Azure Functions, or containerised gateways. Import the backend helpers from the dedicated server entry so the client bundle stays slim:
+
+```ts
+import { createConfigServer } from "comfyconfig/server";
+
+const app = await createConfigServer({
+	provider: {
+		kind: "file",
+		path: "./config/features.json"
+	},
+	middlewares: [
+		(req, _res, next) => {
+			if( !req.headers.authorization ) {
+				return next( new Error( "Missing auth" ) );
+			}
+			next();
+		}
+	]
+});
+
+app.listen( 4000, () => console.log( "Feature config ready" ) );
+```
+
+Need a one-liner instead? Call the convenience helper:
+
+```ts
+import { startConfigServer } from "comfyconfig/server";
+
+await startConfigServer({
+	provider: { kind: "file", path: "./config/features.json" },
+	port: 4000
+});
+```
+
+Need to plug the same logic into Azure Functions? Create a handler that slots straight into `@azure/functions`:
+
+```ts
+import { app } from "@azure/functions";
+import { createAzureFunctionHandler } from "comfyconfig/server";
+
+const handler = createAzureFunctionHandler({
+	provider: {
+		kind: "azure",
+		endpoint: process.env.APP_CONFIG_ENDPOINT!
+	}
+});
+
+app.http("get-config", {
+	methods: ["GET"],
+	handler
+});
+```
+
+Use the optional `beforeSend` hook to trim or transform the document per request, and pass any Express middleware (CORS, auth, logging) via the `middlewares` array for maximum flexibility.
+
 ## Ship Flags Through Azure Pipelines
 
 ### 1. Provision App Configuration (Bicep)
