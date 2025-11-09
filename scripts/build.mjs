@@ -1,0 +1,67 @@
+#!/usr/bin/env node
+import { build } from "esbuild";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+const root = process.cwd();
+const outDir = path.resolve(root, "build");
+const entryModule = path.resolve(root, "src/index.ts");
+const entryBrowser = path.resolve(root, "src/browser.ts");
+
+const builds = [
+  {
+    name: "module",
+    entry: entryModule,
+    outfile: path.join(outDir, "index.js"),
+    format: "esm",
+    platform: "node",
+    target: "node18",
+    external: ["@azure/app-configuration", "@azure/identity"]
+  },
+  {
+    name: "browser",
+    entry: entryBrowser,
+    outfile: path.join(outDir, "comfyconfig.global.js"),
+    format: "iife",
+    platform: "browser",
+    target: "es2018",
+    globalName: "ComfyConfig",
+    external: []
+  }
+];
+
+await mkdir(outDir, { recursive: true });
+
+for (const config of builds) {
+  const result = await build({
+    entryPoints: [config.entry],
+    outfile: config.outfile,
+    bundle: true,
+    sourcemap: true,
+    metafile: true,
+    minify: true,
+    format: config.format,
+    platform: config.platform,
+    target: config.target,
+    globalName: config.globalName,
+    external: config.external,
+    logLevel: "info",
+    tsconfig: path.resolve(root, "tsconfig.json"),
+    define: {
+      "process.env.NODE_ENV": JSON.stringify(process.env.NODE_ENV ?? "production")
+    }
+  });
+
+  const metaPath = path.join(outDir, `${config.name}.meta.json`);
+  await writeFile(metaPath, JSON.stringify(result.metafile, null, 2));
+
+  const outputKey = Object.keys(result.metafile.outputs).find((key) =>
+    key.endsWith(path.basename(config.outfile))
+  );
+
+  if (outputKey) {
+    const bytes = result.metafile.outputs[outputKey].bytes;
+    const sizeKb = (bytes / 1024).toFixed(2);
+    console.log(`[build:${config.name}] ${path.relative(root, config.outfile)} → ${sizeKb} kB`);
+  }
+}

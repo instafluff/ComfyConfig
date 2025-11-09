@@ -119,6 +119,32 @@ npm test
 
 This runs the production build and executes the co-located `*.test.ts` files that live beside each module. Add new cases next to the code they verify so context stays close.
 
+## Bundles & Size Profiling
+
+Run the build to emit both the ESM module and a browser-friendly IIFE bundle, complete with sourcemaps and esbuild metadata for profiling:
+
+```bash
+npm run build
+```
+
+Outputs land in `build/`:
+
+- `build/index.js` – ship this when targeting modern bundlers or Node runtimes (ESM).
+- `build/comfyconfig.global.js` – load directly in the browser via `<script>`:
+
+	```html
+	<script src="/vendor/comfyconfig.global.js"></script>
+	<script>
+		const client = await ComfyConfig.createBrowserClient({
+			userId: window.currentUser.email,
+			authToken: window.accessToken,
+			endpoint: "/api/config"
+		});
+	</script>
+	```
+
+- `build/module.meta.json` / `build/browser.meta.json` – inspect size breakdowns when you need to chase down regressions.
+
 ## Ship Flags Through Azure Pipelines
 
 ### 1. Provision App Configuration (Bicep)
