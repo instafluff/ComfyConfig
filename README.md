@@ -181,6 +181,41 @@ await startConfigServer({
 });
 ```
 
+### CLI for local runs
+
+Skip the boilerplate and launch the gateway directly from the terminal. The CLI ships with the package so `npx` works out of the box:
+
+```bash
+npx comfyconfig serve --provider file --file ./config/features.json --port 4000
+```
+
+Environment variables mirror the flags (`COMFYCONFIG_PROVIDER`, `COMFYCONFIG_ENDPOINT`, `COMFYCONFIG_FILE`, etc.), making it easy to wrap this in Docker or a Procfile.
+
+Need custom authentication or payload trimming? Supply a hook module that exports Express middleware and/or a `beforeSend` transformer:
+
+```js
+// server-hooks.js
+export const middlewares = [
+	(req, res, next) => {
+		if( !req.headers.authorization?.startsWith( "Bearer " ) ) {
+			return res.status( 401 ).json( { error: "Unauthorized" } );
+		}
+		next();
+	},
+];
+
+export const beforeSend = ( document, request ) => ({
+	...document,
+	features: document.features.filter( ( feature ) => feature.enabled || request.headers[ "x-debug" ] === "1" ),
+});
+```
+
+Run it with:
+
+```bash
+npx comfyconfig serve --provider azure --endpoint "$APP_CONFIG_ENDPOINT" --config ./server-hooks.js
+```
+
 Need to plug the same logic into Azure Functions? Create a handler that slots straight into `@azure/functions`:
 
 ```ts
@@ -201,6 +236,8 @@ app.http("get-config", {
 ```
 
 Use the optional `beforeSend` hook to trim or transform the document per request, and pass any Express middleware (CORS, auth, logging) via the `middlewares` array for maximum flexibility.
+
+Looking for a starting point? Copy the scaffold in `templates/azure-function/get-config/` which includes `function.json`, an example handler, and notes on wiring Managed Identity.
 
 ## Ship Flags Through Azure Pipelines
 

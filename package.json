@@ -5,6 +5,9 @@
   "main": "build/index.js",
   "module": "build/index.js",
   "browser": "build/comfyconfig.global.js",
+  "bin": {
+    "comfyconfig": "./build/cli.js"
+  },
   "exports": {
     ".": {
       "import": "./build/index.js",
@@ -45,6 +48,7 @@
     "build:js": "node scripts/build.mjs",
     "clean": "rimraf ./build/",
     "lint": "eslint .",
+  "serve": "npm run build && node build/cli.js",
     "start": "npm run build && node build/index.js",
     "typecheck": "tsc --noEmit",
     "test": "jest",

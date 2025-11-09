@@ -8,6 +8,7 @@ const outDir = path.resolve( root, "build" );
 const entryModule = path.resolve( root, "src/index.ts" );
 const entryBrowser = path.resolve( root, "src/browser.ts" );
 const entryServer = path.resolve( root, "src/server.ts" );
+const entryCli = path.resolve( root, "src/cli.ts" );
 
 const builds = [
 	{
@@ -33,6 +34,16 @@ const builds = [
 		name: "server",
 		entry: entryServer,
 		outfile: path.join( outDir, "server.js" ),
+		format: "esm",
+		platform: "node",
+		target: "node18",
+		external: [ "express", "@azure/app-configuration", "@azure/identity" ],
+		minify: false,
+	},
+	{
+		name: "cli",
+		entry: entryCli,
+		outfile: path.join( outDir, "cli.js" ),
 		format: "esm",
 		platform: "node",
 		target: "node18",
