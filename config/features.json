@@ -1,0 +1,28 @@
+{
+  "version": "2025-11-09T00:00:00Z",
+  "features": [
+    {
+      "name": "newDashboard",
+      "enabled": true,
+      "description": "Opt-in to the redesigned dashboard layout."
+    },
+    {
+      "name": "betaApi",
+      "enabled": false,
+      "description": "Experimental API endpoints for the mobile team.",
+      "allowlist": [
+        "jane@example.com",
+        "mobile-team@example.com"
+      ]
+    },
+    {
+      "name": "supportChat",
+      "enabled": true,
+      "description": "Surface concierge chat to select customers.",
+      "allowlist": [
+        "vip@example.com",
+        "support@example.com"
+      ]
+    }
+  ]
+}

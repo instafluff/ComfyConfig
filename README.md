@@ -1,2 +1,125 @@
 # ComfyConfig
-The comfiest way to manage and deploy feature flags for apps
+
+The comfiest way to ship, test, and debug feature flags without the usual overhead. ComfyConfig gives every project a lightweight config client that works the same in the browser, on the server, and in local scripts.
+
+## Highlights
+
+- One API surface: `createConfigClient` works in Node, browsers, tests, and CLI tools.
+- Provider plug-ins for Azure App Configuration, HTTP gateways, local files, or in-memory fixtures.
+- Safe-by-default evaluation: user allowlists, validation, caching, and stale-on-error resilience.
+- Built-in debugging helpers so you always know which snapshot is loaded.
+
+## Quick Start
+
+Install the package (or link it locally while developing):
+
+```bash
+npm install comfyconfig
+```
+
+Create a client wherever you need feature flags:
+
+```ts
+import { createConfigClient } from "comfyconfig";
+
+const config = await createConfigClient({
+	userId: currentUser.email,
+	provider: {
+		kind: "http",
+		endpoint: "/api/config"
+	},
+	authToken: msalAccessToken,
+	ttlMs: 30_000
+});
+
+if (await config.isEnabled("newDashboard")) {
+	renderNewDashboard();
+}
+```
+
+### Sample Feature Definition
+
+Track flags in source control using `config/features.json` (included in this repo as a template):
+
+```json
+{
+	"version": "2025-11-09T00:00:00Z",
+	"features": [
+		{ "name": "newDashboard", "enabled": true, "description": "Opt-in to the redesigned dashboard layout." },
+		{ "name": "betaApi", "enabled": false, "description": "Experimental API endpoints for the mobile team.", "allowlist": ["jane@example.com", "mobile-team@example.com"] },
+		{ "name": "supportChat", "enabled": true, "description": "Surface concierge chat to select customers.", "allowlist": ["vip@example.com", "support@example.com"] }
+	]
+}
+```
+
+Sync this file to Azure App Configuration (e.g., via CI) or serve it straight from your gateway in development.
+
+## Providers At A Glance
+
+```ts
+import { createConfigClient } from "comfyconfig";
+
+// Backend with Azure App Configuration + Managed Identity
+const serverConfig = await createConfigClient({
+	userId: req.user?.email,
+	provider: {
+		kind: "azure",
+		endpoint: process.env.APP_CONFIG_ENDPOINT!
+	}
+});
+
+// Browser via a secure gateway endpoint
+const browserConfig = await createConfigClient({
+	userId: currentUser.email,
+	authToken: msalAccessToken,
+	provider: {
+		kind: "http",
+		endpoint: "/api/config"
+	}
+});
+
+// CLI or local dev straight from disk
+const localConfig = await createConfigClient({
+	provider: {
+		kind: "file",
+		path: "./config/features.json"
+	}
+});
+```
+
+## Testing & Debugging
+
+Spin up an isolated, in-memory client for unit tests or storybook fixtures:
+
+```ts
+import { createTestConfigClient } from "comfyconfig";
+
+const testClient = await createTestConfigClient({
+	version: "test",
+	features: [
+		{ name: "newDashboard", enabled: true }
+	]
+}, { userId: "jane@example.com" });
+
+expect(await testClient.isEnabled("newDashboard")).toBe(true);
+```
+
+Inspect the current snapshot, TTL, and any recent provider errors without breaking the flow:
+
+```ts
+const snapshot = testClient.debug();
+console.log(snapshot);
+```
+
+Run the automated test suite:
+
+```bash
+npm test
+```
+
+## Production Checklist
+
+- Keep `config/features.json` in the repo and review changes like code.
+- Use `createConfigClient` with `kind: "azure"` on the server for direct MSI access.
+- Frontends should call a lightweight gateway that authenticates the user, trims the response, and returns a validated feature document.
+- Monitor `client.debug()` in health endpoints or status pages to detect stale snapshots early.
