@@ -52,7 +52,7 @@ async function main(): Promise<void> {
 			await runDeploy( context.args );
 		}
 	}
-	catch( error ) {
+	catch ( error ) {
 		const message = error instanceof Error ? error.message : String( error );
 		process.stderr.write( `ComfyConfig CLI error: ${message}\n` );
 		process.exitCode = 1;

@@ -144,7 +144,7 @@ async function deleteIfExists( client, key, label ) {
 	try {
 		await client.getConfigurationSetting( { key, label } );
 	}
-	catch{
+	catch {
 		return;
 	}
 

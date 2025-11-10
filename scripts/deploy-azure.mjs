@@ -369,7 +369,7 @@ async function createFunctionPackage( options ) {
 		absWorkingDir: rootDir,
 		tsconfig: join( rootDir, "tsconfig.json" ),
 		alias: {
-			comfyconfig: join( rootDir, "build", "index.js" ),
+			"comfyconfig": join( rootDir, "build", "index.js" ),
 			"comfyconfig/index": join( rootDir, "build", "index.js" ),
 			"comfyconfig/server": join( rootDir, "build", "server.js" ),
 			"comfyconfig/server.js": join( rootDir, "build", "server.js" ),
@@ -412,7 +412,7 @@ async function ensureAzureLogin( subscription ) {
 	try {
 		await runCommand( "az", appendSubscription( [ "account", "show", "--output", "none" ], subscription ), { capture: false } );
 	}
-	catch( error ) {
+	catch ( error ) {
 		throw new Error( "Azure CLI authentication required. Run `az login` and try again." );
 	}
 }
@@ -699,7 +699,7 @@ function parseJson( text ) {
 	try {
 		return JSON.parse( source );
 	}
-	catch( error ) {
+	catch ( error ) {
 		throw new Error( `Failed to parse JSON output from Azure CLI: ${error instanceof Error ? error.message : error}` );
 	}
 }

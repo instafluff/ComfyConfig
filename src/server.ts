@@ -124,7 +124,7 @@ export function createAzureFunctionHandler( options: ConfigServiceOptions ): Azu
 				body: response,
 			};
 		}
-		catch( error ) {
+		catch ( error ) {
 			const requestShape = toRequestShape( req );
 			onError( error, requestShape );
 			context.log?.( error instanceof Error ? error : new Error( String( error ) ) );
@@ -163,7 +163,7 @@ async function buildHandler( options: ConfigServiceOptions ): Promise<RequestHan
 			const response = await beforeSend( filtered, requestShape );
 			res.json( response );
 		}
-		catch( error ) {
+		catch ( error ) {
 			const requestShape = toRequestShape( req );
 			onError( error, requestShape );
 			res.status( 500 ).json( { error: "Failed to load feature configuration" } );

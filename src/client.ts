@@ -74,7 +74,7 @@ export class ConfigClient {
 		try {
 			await this.refresh();
 		}
-		catch( error ) {
+		catch ( error ) {
 			this.lastError = error instanceof Error ? error : new Error( "Unknown refresh error" );
 			this.lastErrorAt = Date.now();
 		}

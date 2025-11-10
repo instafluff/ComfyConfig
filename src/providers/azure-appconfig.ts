@@ -31,7 +31,7 @@ export class AzureAppConfigProvider implements ConfigProvider {
 					description: typeof raw.description === "string" ? raw.description : undefined,
 				} );
 			}
-			catch{
+			catch {
 				// ignore malformed entries, they will be surfaced via validation later if needed
 			}
 		}
@@ -55,7 +55,7 @@ export class AzureAppConfigProvider implements ConfigProvider {
 					allowlistMap[ featureName ] = parsed;
 				}
 			}
-			catch{
+			catch {
 				// ignore malformed allowlist entries
 			}
 		}

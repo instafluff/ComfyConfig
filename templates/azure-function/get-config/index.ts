@@ -16,7 +16,7 @@ export async function run( context: any, req: any ) {
 			context.res = { status: 204 };
 		}
 	}
-	catch( error ) {
+	catch ( error ) {
 		context.log?.( "Failed to process ComfyConfig request", error );
 		context.res = {
 			status: 500,

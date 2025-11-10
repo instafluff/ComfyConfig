@@ -38,7 +38,7 @@ describe( "HttpConfigProvider", () => {
 
 		expect( fetchMock ).toHaveBeenLastCalledWith( "https://example.com/config", {
 			headers: {
-				Authorization: "Bearer token-123",
+				"Authorization": "Bearer token-123",
 				"x-user-id": "user-456",
 			},
 		} );
