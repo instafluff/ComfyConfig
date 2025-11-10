@@ -17,6 +17,8 @@ Install the package (or link it locally while developing):
 npm install comfyconfig
 ```
 
+> Requires Node.js 22 or newer for the CLI, build pipeline, and Azure Functions deploy script.
+
 Create a client wherever you need feature flags:
 
 ```ts
@@ -247,6 +249,56 @@ Use the optional `beforeSend` hook to trim or transform the config per request, 
 
 Looking for a starting point? Copy the scaffold in `templates/azure-function/get-config/` which includes `function.json`, an example handler, and notes on wiring Managed Identity.
 
+## Azure Functions Deployment
+
+Ship the sample gateway straight to Azure Functions with a single command. Make sure you have the Azure CLI installed, run `az login`, and then:
+
+```bash
+npm install
+npm run deploy -- --resource-group my-comfyconfig-rg --region eastus \
+	--function-app comfyconfig-api
+```
+
+By default the sample bundles `config/features.json` and serves it with the file provider, so you can deploy without touching Azure App Configuration. When you're ready to switch, pass `--provider azure --app-config-endpoint <url>` (and optionally `--label` / `--sync-azure`).
+Want the script to stand up App Configuration for you? Add `--use-app-config` (or `--provider azure`) and it will deploy `infra/appconfig.bicep`, create a globally unique store, and wire the resulting endpoint into the Function App automatically. Supply `--app-config-name` if you want to control the name, plus `--app-config-reader-principal` / `--app-config-reader-type` to grant access during deployment.
+
+The deploy script will:
+
+- build the library (unless you pass `--skip-build`),
+- package the Azure Function from `templates/azure-function/get-config/`,
+- bundle your handler, `comfyconfig`, and its dependencies into a single entry file (no `node_modules` in the zip),
+- stand up the Function App + storage account via `infra/functionapp.bicep`, and
+- push the zip via `az functionapp deployment source config-zip`.
+
+By default the handler uses the template in `templates/azure-function/get-config/index.ts`. Customize it (or point at your own file) to plug in middleware, alternate user resolution, or additional hooks:
+
+```bash
+npm run deploy -- --handler ./azure/index.ts --template ./azure
+```
+
+Useful flags:
+
+- `--resource-group` / `--region` – where to provision the Function App (defaults: `comfyconfig-rg`, `eastus`).
+- `--function-app` – Explicit Function App name (generated if omitted).
+- `--storage-account` – custom backing storage account (generated if omitted).
+- `--subscription` – Azure subscription ID to override the CLI default.
+- `--handler` – path to the TypeScript/JavaScript entry file for the function.
+- `--template` – directory containing `function.json` and any other assets (defaults to the shipped template).
+- `--provider` – choose `file` (default) or `azure` to control the runtime provider; `--use-app-config` is a shorthand for `--provider azure`.
+- `--config-path` – path to the feature config file bundled for file deployments (defaults to `config/features.json`).
+- `--app-config-endpoint` – URL of an Azure App Configuration instance when using the `azure` provider. If omitted, the deploy script will create a new store via `infra/appconfig.bicep` and use its endpoint.
+- `--app-config-name` – override the generated App Configuration name when provisioning one.
+- `--app-config-sku` – set the SKU (`Free` or `Standard`) for newly created stores (defaults to the template’s `Standard`).
+- `--app-config-reader-principal` / `--app-config-reader-type` – optionally grant `App Configuration Data Reader` to an identity during provisioning.
+- `--label` – optional App Configuration label to publish during Azure sync flows.
+- `--sync-azure` – set to `true` to opt into config sync steps when using App Configuration.
+- `--yes` – skip the interactive confirmation prompt.
+- `--keep-temp` – leave the generated artifact folder on disk for inspection.
+
+Behind the scenes the script leverages `infra/functionapp.bicep` for the Function App + storage account and `infra/appconfig.bicep` when you opt into App Configuration, so you can inspect or customise those templates as needed.
+
+After a successful run you can call the Function endpoint at `https://<function-app>.azurewebsites.net/api/<function-name>` (default `get-config`).
+
 ## Ship Flags Through Azure Pipelines
 
 ### 1. Provision App Configuration (Bicep)
@@ -297,7 +349,7 @@ jobs:
 			- uses: actions/checkout@v4
 			- uses: actions/setup-node@v4
 				with:
-					node-version: 20
+					node-version: 22
 			- run: npm ci
 			- run: npm run build
 			- name: Login to Azure
