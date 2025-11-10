@@ -1,6 +1,7 @@
 import path from "node:path";
 import process from "node:process";
-import { pathToFileURL } from "node:url";
+import { spawn } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { readFile } from "node:fs/promises";
 import { startConfigServer, type ConfigServiceOptions } from "./server.js";
 import type { ConfigProvider } from "./providers/base.js";
@@ -33,57 +34,136 @@ type HookExports = {
 	resolveUserId?: ConfigServiceOptions["resolveUserId"];
 };
 
+type Command = "serve" | "deploy";
+
+type CommandContext = {
+	command: Command;
+	args: string[];
+};
+
 async function main(): Promise<void> {
 	try {
-		const argv = process.argv.slice( 2 );
-		const first = argv[ 0 ];
+		const context = extractCommand( process.argv.slice( 2 ) );
 
-		if( first && !first.startsWith( "-" ) ) {
-			if( first !== "serve" ) {
-				throw new Error( `Unknown command: ${first}` );
-			}
-
-			argv.shift();
+		if( context.command === "serve" ) {
+			await runServe( context.args );
 		}
-
-		const parsed = parseCliArgs( argv );
-
-		if( parsed.helpRequested ) {
-			printHelp();
-			return;
+		else {
+			await runDeploy( context.args );
 		}
-
-		if( parsed.versionRequested ) {
-			const version = await readPackageVersion();
-			process.stdout.write( `${version}\n` );
-			return;
-		}
-
-		const options = await buildServiceOptions( parsed.values );
-		const host = parsed.values.host ?? process.env.COMFYCONFIG_HOST ?? "0.0.0.0";
-		const port = parsePort( parsed.values.port ?? process.env.COMFYCONFIG_PORT );
-
-		const server = await startConfigServer( {
-			...options,
-			host,
-			port,
-		} );
-
-		const route = options.route ?? "/config";
-		process.stdout.write( `ComfyConfig server listening on http://${host}:${port}${route}\n` );
-
-		const shutdown = () => {
-			server.close( () => process.stdout.write( "ComfyConfig server stopped\n" ) );
-		};
-
-		process.once( "SIGINT", shutdown );
-		process.once( "SIGTERM", shutdown );
 	}
 	catch( error ) {
 		const message = error instanceof Error ? error.message : String( error );
 		process.stderr.write( `ComfyConfig CLI error: ${message}\n` );
 		process.exitCode = 1;
 	}
+}
+
+function extractCommand( argv: string[] ): CommandContext {
+	const first = argv[ 0 ];
+
+	if( !first || first.startsWith( "-" ) ) {
+		return { command: "serve", args: argv };
+	}
+
+	switch( first ) {
+	case "serve":
+		return { command: "serve", args: argv.slice( 1 ) };
+	case "deploy":
+		return { command: "deploy", args: argv.slice( 1 ) };
+	default:
+		throw new Error( `Unknown command: ${first}` );
+	}
+}
+
+async function runServe( argv: string[] ): Promise<void> {
+	const parsed = parseCliArgs( argv );
+
+	if( parsed.helpRequested ) {
+		printHelp();
+		return;
+	}
+
+	if( parsed.versionRequested ) {
+		const version = await readPackageVersion();
+		process.stdout.write( `${version}\n` );
+		return;
+	}
+
+	const options = await buildServiceOptions( parsed.values );
+	const host = parsed.values.host ?? process.env.COMFYCONFIG_HOST ?? "0.0.0.0";
+	const port = parsePort( parsed.values.port ?? process.env.COMFYCONFIG_PORT );
+
+	const server = await startConfigServer( {
+		...options,
+		host,
+		port,
+	} );
+
+	const route = options.route ?? "/config";
+	process.stdout.write( `ComfyConfig server listening on http://${host}:${port}${route}\n` );
+
+	const shutdown = () => {
+		server.close( () => process.stdout.write( "ComfyConfig server stopped\n" ) );
+	};
+
+	process.once( "SIGINT", shutdown );
+	process.once( "SIGTERM", shutdown );
+}
+
+async function runDeploy( argv: string[] ): Promise<void> {
+	let target: string | undefined;
+	let args = [ ...argv ];
+
+	if( args[ 0 ] && !args[ 0 ].startsWith( "-" ) ) {
+		target = args[ 0 ];
+		args = args.slice( 1 );
+	}
+
+	if( target && target !== "azure" ) {
+		throw new Error( `Unsupported deploy target: ${target}` );
+	}
+
+	if( args.some( isHelpFlag ) ) {
+		printDeployHelp();
+		return;
+	}
+
+	await executeDeployScript( args );
+}
+
+function isHelpFlag( value: string ): boolean {
+	return value === "--help" || value === "-h";
+}
+
+async function executeDeployScript( args: string[] ): Promise<void> {
+	const scriptUrl = new URL( "../scripts/deploy-azure.mjs", import.meta.url );
+	const scriptPath = fileURLToPath( scriptUrl );
+	const child = spawn( process.execPath, [ scriptPath, ...args ], {
+		stdio: "inherit",
+		env: process.env,
+	} );
+
+	const exitCode = await new Promise<number | null>( ( resolve, reject ) => {
+		child.on( "error", reject );
+		child.on( "close", resolve );
+	} );
+
+	if( exitCode !== 0 ) {
+		process.exitCode = exitCode ?? 1;
+	}
+}
+
+function printDeployHelp(): void {
+	const message = "Usage: comfyconfig deploy [azure] [options]\n\n" +
+		"Runs the bundled Azure deployment helper. Any additional options are forwarded " +
+		"to scripts/deploy-azure.mjs.\n\n" +
+		"Examples:\n" +
+		"  comfyconfig deploy --resource-group my-rg --function-app my-func --config-path ./config/features.json\n" +
+		"  comfyconfig deploy azure --yes --provider file --config-path ./config/features.json\n\n" +
+		"Environment variables (COMFYCONFIG_*) map to the same flags. Refer to the project README for a full parameter list.\n";
+
+	process.stdout.write( message );
 }
 
 function parseCliArgs( argv: string[] ): ParsedArgs {
@@ -327,20 +407,23 @@ async function readPackageVersion(): Promise<string> {
 }
 
 function printHelp(): void {
-	const message = `Usage: comfyconfig serve [options]\n\n` +
-		`Options:\n` +
-		`  --provider <azure|file|http>   Provider type to use.\n` +
-		`  --endpoint <url>               Endpoint for azure/http providers.\n` +
-		`  --file <path>                  Path to local feature JSON (file provider).\n` +
-		`  --token <token>                Bearer token for the HTTP provider.\n` +
-		`  --ttl <ms>                     Cache TTL in milliseconds.\n` +
-		`  --route <path>                 Route to mount (default: /config).\n` +
-		`  --port <number>                Port to listen on (default: 3000).\n` +
-		`  --host <hostname>              Host to bind (default: 0.0.0.0).\n` +
-		`  --config <module>              Module exporting beforeSend/middlewares hooks.\n` +
-		`  --user-header <name>           Header used to resolve the user id.\n` +
-		`  -h, --help                     Show this help.\n` +
-		`  -v, --version                  Show CLI version.\n`;
+	const message = "Usage:\n" +
+		"  comfyconfig serve [options]\n" +
+		"  comfyconfig deploy [azure] [options]\n\n" +
+		"Serve options:\n" +
+		"  --provider <azure|file|http>   Provider type to use.\n" +
+		"  --endpoint <url>               Endpoint for azure/http providers.\n" +
+		"  --file <path>                  Path to local feature JSON (file provider).\n" +
+		"  --token <token>                Bearer token for the HTTP provider.\n" +
+		"  --ttl <ms>                     Cache TTL in milliseconds.\n" +
+		"  --route <path>                 Route to mount (default: /config).\n" +
+		"  --port <number>                Port to listen on (default: 3000).\n" +
+		"  --host <hostname>              Host to bind (default: 0.0.0.0).\n" +
+		"  --config <module>              Module exporting beforeSend/middlewares hooks.\n" +
+		"  --user-header <name>           Header used to resolve the user id.\n" +
+		"  -h, --help                     Show this help.\n" +
+		"  -v, --version                  Show CLI version.\n\n" +
+		"Run 'comfyconfig deploy --help' for Azure deployment guidance.\n";
 
 	process.stdout.write( message );
 }

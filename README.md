@@ -254,10 +254,12 @@ Looking for a starting point? Copy the scaffold in `templates/azure-function/get
 Ship the sample gateway straight to Azure Functions with a single command. Make sure you have the Azure CLI installed, run `az login`, and then:
 
 ```bash
-npm install
-npm run deploy -- --resource-group my-comfyconfig-rg --region eastus \
+npm install comfyconfig
+npx comfyconfig deploy --resource-group my-comfyconfig-rg --region eastus \
 	--function-app comfyconfig-api
 ```
+
+Already working inside this repository? `npm run deploy` continues to wrap the same command for convenience, but end users can run `comfyconfig deploy` from any project after installing the package.
 
 By default the sample bundles `config/features.json` and serves it with the file provider, so you can deploy without touching Azure App Configuration. When you're ready to switch, pass `--provider azure --app-config-endpoint <url>` (and optionally `--label` / `--sync-azure`).
 Want the script to stand up App Configuration for you? Add `--use-app-config` (or `--provider azure`) and it will deploy `infra/appconfig.bicep`, create a globally unique store, and wire the resulting endpoint into the Function App automatically. Supply `--app-config-name` if you want to control the name, plus `--app-config-reader-principal` / `--app-config-reader-type` to grant access during deployment.
@@ -273,7 +275,7 @@ The deploy script will:
 By default the handler uses the template in `templates/azure-function/get-config/index.ts`. Customize it (or point at your own file) to plug in middleware, alternate user resolution, or additional hooks:
 
 ```bash
-npm run deploy -- --handler ./azure/index.ts --template ./azure
+npx comfyconfig deploy --handler ./azure/index.ts --template ./azure
 ```
 
 Useful flags:
