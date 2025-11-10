@@ -1,6 +1,6 @@
 {
   "name": "comfyconfig",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "The comfiest way to manage and deploy feature flags for apps",
   "main": "build/index.js",
   "module": "build/index.js",
