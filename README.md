@@ -280,9 +280,9 @@ npx comfyconfig deploy --handler ./azure/index.ts --template ./azure
 
 Useful flags:
 
-- `--resource-group` / `--region` – where to provision the Function App (defaults: `comfyconfig-eastus-rg` (region slugged), `eastus`).
-- `--function-app` – Explicit Function App name (defaults to `comfyconfig-<function>-<region>` when omitted).
-- `--storage-account` – custom backing storage account (generated deterministically if omitted; existing app settings are reused when redeploying).
+- `--resource-group` / `--region` – where to provision the Function App (defaults: `<package-slug>-eastus-rg`, `eastus`).
+- `--function-app` – Explicit Function App name (defaults to `<package-slug>-<function>-<region>` when omitted).
+- `--storage-account` – custom backing storage account (generated deterministically from the package + region if omitted; existing app settings are reused when redeploying).
 - `--subscription` – Azure subscription ID to override the CLI default.
 - `--handler` – path to the TypeScript/JavaScript entry file for the function.
 - `--template` – directory containing `function.json` and any other assets (defaults to the shipped template).

@@ -202,10 +202,16 @@ async function resolveOptions( raw ) {
 		throw new Error( "Unable to determine function name." );
 	}
 
+	const libraryPackage = JSON.parse( await readFile( packageJsonPath, "utf8" ) );
+	const projectNameCandidate = typeof libraryPackage.name === "string" && libraryPackage.name.trim().length > 0
+		? libraryPackage.name.trim()
+		: basename( rootDir );
+	const projectSlug = slugify( projectNameCandidate ) || "config";
+
 	const region = raw.region ?? "eastus";
-	const resourceGroup = raw.resourceGroup ?? generateResourceGroupName( region );
-	const functionApp = raw.functionApp ?? generateFunctionAppName( functionName, region );
-	const storageAccount = raw.storageAccount ?? generateStorageAccountName( functionApp );
+	const resourceGroup = raw.resourceGroup ?? generateResourceGroupName( projectSlug, region );
+	const functionApp = raw.functionApp ?? generateFunctionAppName( projectSlug, functionName, region );
+	const storageAccount = raw.storageAccount ?? generateStorageAccountName( projectSlug, functionName, region );
 	const subscription = raw.subscription ?? process.env.AZURE_SUBSCRIPTION_ID ?? process.env.AZ_SUBSCRIPTION_ID;
 	const appConfigEndpoint = normalizeOptionalString( raw.appConfigEndpoint ?? process.env.APP_CONFIG_ENDPOINT );
 	const provider = ( raw.provider ?? "" ).toLowerCase() || ( appConfigEndpoint ? "azure" : "file" );
@@ -215,7 +221,8 @@ async function resolveOptions( raw ) {
 	const label = normalizeOptionalString( raw.label ?? process.env.COMFYCONFIG_APP_CONFIG_LABEL );
 	const syncAzure = toBoolean( raw.syncAzure ?? process.env.COMFYCONFIG_SYNC_AZURE );
 	const providedAppConfigName = normalizeOptionalString( raw.appConfigName );
-	const appConfigName = providedAppConfigName ?? generateAppConfigName( functionApp );
+	const appConfigBase = `${projectSlug}-${functionName}-${region}`;
+	const appConfigName = providedAppConfigName ?? generateAppConfigName( appConfigBase );
 	const appConfigSku = normalizeOptionalString( raw.appConfigSku );
 	const appConfigReaderPrincipal = normalizeOptionalString( raw.appConfigReaderPrincipal );
 	const appConfigReaderType = normalizeOptionalString( raw.appConfigReaderType );
@@ -231,8 +238,6 @@ async function resolveOptions( raw ) {
 	if( shouldProvisionAppConfig ) {
 		await ensurePathExists( appConfigTemplatePath, "App Configuration Bicep template" );
 	}
-
-	const libraryPackage = JSON.parse( await readFile( packageJsonPath, "utf8" ) );
 
 	if( provider === "file" ) {
 		await ensurePathExists( configPath, "feature config" );
@@ -684,43 +689,60 @@ function appendSubscription( args, subscription ) {
 	return [ ...args, "--subscription", subscription ];
 }
 
-function generateResourceGroupName( region ) {
-	const slug = slugify( region ) || "global";
-	return `comfyconfig-${slug}-rg`;
-}
-
-function generateFunctionAppName( base, region ) {
-	const baseSlug = slugify( base ) || "config";
+function generateResourceGroupName( projectSlug, region ) {
+	const base = projectSlug || "config";
 	const regionSlug = slugify( region ) || "global";
-	const prefix = "comfyconfig-";
-	const suffix = `-${regionSlug}`;
-	const maxLength = 60;
-	const budgetForBase = Math.max( 1, maxLength - prefix.length - suffix.length );
-	let trimmedBase = baseSlug.slice( 0, budgetForBase );
-	trimmedBase = trimmedBase.replace( /-+$/g, "" ) || "config";
-	let name = `${prefix}${trimmedBase}${suffix}`.replace( /-+/g, "-" );
-	if( name.length > maxLength ) {
-		name = name.slice( 0, maxLength );
-		if( name.endsWith( "-" ) ) {
-			name = name.slice( 0, -1 );
-		}
+	let name = `${base}-${regionSlug}-rg`.replace( /-+/g, "-" );
+	if( name.length > 80 ) {
+		name = name.slice( 0, 80 ).replace( /-+$/, "" );
 	}
-	if( name.length < 6 ) {
-		name = name.padEnd( 6, "a" );
+	if( name.length === 0 ) {
+		name = `${base}-rg`.slice( 0, 80 );
 	}
 	return name;
 }
 
-function generateStorageAccountName( base ) {
-	const cleaned = base.replace( /[^a-z0-9]/gi, "" ).toLowerCase() || "comfyconfig";
-	const prefix = cleaned.slice( 0, 12 ) || "comfyconfig";
-	const hash = deterministicHash( `${base}:storage` ).slice( 0, 12 );
+function generateFunctionAppName( projectSlug, base, region ) {
+	const safeProject = ensureStartsWithLetter( projectSlug || "config" );
+	const baseSlug = slugify( base ) || "function";
+	const regionSlug = slugify( region ) || "global";
+	const prefix = `${safeProject}-`;
+	const suffix = `-${regionSlug}`;
+	const maxLength = 60;
+	let budgetForBase = maxLength - prefix.length - suffix.length;
+	if( budgetForBase < 1 ) {
+		budgetForBase = 1;
+	}
+	let trimmedBase = baseSlug.slice( 0, budgetForBase ).replace( /-+$/g, "" );
+	if( !trimmedBase ) {
+		trimmedBase = "func";
+	}
+	let name = `${prefix}${trimmedBase}${suffix}`.replace( /-+/g, "-" );
+	if( name.length > maxLength ) {
+		name = name.slice( 0, maxLength ).replace( /-+$/, "" );
+	}
+	if( name.length < 6 ) {
+		name = ( name + "aaaaaa" ).slice( 0, 6 );
+	}
+	if( !/^[a-z]/.test( name ) ) {
+		name = `a${name.slice( 1 ) || "aaaaa"}`;
+	}
+	return name;
+}
+
+function generateStorageAccountName( projectSlug, base, region ) {
+	const compactProject = ( projectSlug || "config" ).replace( /[^a-z0-9]/g, "" );
+	const compactFunction = ( slugify( base ) || "function" ).replace( /[^a-z0-9]/g, "" );
+	const compactRegion = ( slugify( region ) || "global" ).replace( /[^a-z0-9]/g, "" );
+	const prefixSource = `${compactProject}${compactFunction}${compactRegion}`.replace( /[^a-z0-9]/g, "" ).toLowerCase();
+	const prefix = prefixSource.slice( 0, 12 ) || "config";
+	const hash = deterministicHash( `${projectSlug}:${base}:${region}:storage` ).slice( 0, 12 );
 	let name = ( prefix + hash ).slice( 0, 24 );
 	if( name.length < 3 ) {
 		name = name.padEnd( 3, "0" );
 	}
 	if( !/^[a-z]/.test( name ) ) {
-		name = `c${name.slice( 1 )}`;
+		name = `a${name.slice( 1 ) || "aa"}`;
 	}
 	return name;
 }
@@ -795,6 +817,17 @@ function parseJson( text ) {
 
 function deterministicHash( value ) {
 	return createHash( "sha1" ).update( value ).digest( "hex" );
+}
+
+function ensureStartsWithLetter( value, fallback = "app" ) {
+	if( !value ) {
+		return fallback;
+	}
+	const trimmed = value.replace( /^[^a-z]+/, "" );
+	if( /^[a-z]/.test( trimmed ) ) {
+		return trimmed;
+	}
+	return fallback;
 }
 
 function slugify( value ) {
