@@ -239,7 +239,7 @@ const handler = createAzureFunctionHandler({
 	resolveUserId: ( request ) => request.headers[ "x-ms-client-principal-name" ]
 });
 
-app.http("get-config", {
+app.http("config", {
 	methods: ["GET"],
 	handler
 });
@@ -247,7 +247,7 @@ app.http("get-config", {
 
 Use the optional `beforeSend` hook to trim or transform the config per request, and pass any Express middleware (CORS, auth, logging) via the `middlewares` array for maximum flexibility.
 
-Looking for a starting point? Copy the scaffold in `templates/azure-function/get-config/` which includes `function.json`, an example handler, and notes on wiring Managed Identity.
+Looking for a starting point? Copy the scaffold in `templates/azure-function/config/` which includes `function.json`, an example handler, and notes on wiring Managed Identity.
 
 ## Azure Functions Deployment
 
@@ -267,12 +267,12 @@ Want the script to stand up App Configuration for you? Add `--use-app-config` (o
 The deploy script will:
 
 - build the library (unless you pass `--skip-build`),
-- package the Azure Function from `templates/azure-function/get-config/`,
+- package the Azure Function from `templates/azure-function/config/`,
 - bundle your handler, `comfyconfig`, and its dependencies into a single entry file (no `node_modules` in the zip),
 - stand up the Function App + storage account via `infra/functionapp.bicep`, and
 - push the zip via `az functionapp deployment source config-zip`.
 
-By default the handler uses the template in `templates/azure-function/get-config/index.ts`. Customize it (or point at your own file) to plug in middleware, alternate user resolution, or additional hooks:
+By default the handler uses the template in `templates/azure-function/config/index.ts`. Customize it (or point at your own file) to plug in middleware, alternate user resolution, or additional hooks:
 
 ```bash
 npx comfyconfig deploy --handler ./azure/index.ts --template ./azure
@@ -280,9 +280,9 @@ npx comfyconfig deploy --handler ./azure/index.ts --template ./azure
 
 Useful flags:
 
-- `--resource-group` / `--region` – where to provision the Function App (defaults: `comfyconfig-rg`, `eastus`).
+- `--resource-group` / `--region` – where to provision the Function App (defaults: `comfyconfig-eastus-rg` (region slugged), `eastus`).
 - `--function-app` – Explicit Function App name (generated if omitted).
-- `--storage-account` – custom backing storage account (generated if omitted).
+- `--storage-account` – custom backing storage account (generated deterministically if omitted; existing app settings are reused when redeploying).
 - `--subscription` – Azure subscription ID to override the CLI default.
 - `--handler` – path to the TypeScript/JavaScript entry file for the function.
 - `--template` – directory containing `function.json` and any other assets (defaults to the shipped template).
@@ -299,7 +299,7 @@ Useful flags:
 
 Behind the scenes the script leverages `infra/functionapp.bicep` for the Function App + storage account and `infra/appconfig.bicep` when you opt into App Configuration, so you can inspect or customise those templates as needed.
 
-After a successful run you can call the Function endpoint at `https://<function-app>.azurewebsites.net/api/<function-name>` (default `get-config`).
+After a successful run you can call the Function endpoint at `https://<function-app>.azurewebsites.net/api/<function-name>` (default `config`).
 
 ## Ship Flags Through Azure Pipelines
 

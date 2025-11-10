@@ -19,7 +19,7 @@ import {
 const moduleDir = dirname( fileURLToPath( import.meta.url ) );
 const rootDir = resolve( moduleDir, ".." );
 const templatesDir = join( rootDir, "templates", "azure-function" );
-const defaultTemplateDir = join( templatesDir, "get-config" );
+const defaultTemplateDir = join( templatesDir, "config" );
 const hostTemplatePath = join( templatesDir, "host.json" );
 const packageTemplatePath = join( templatesDir, "package.json" );
 const packageJsonPath = join( rootDir, "package.json" );
@@ -96,6 +96,7 @@ async function main() {
 	try {
 		await ensureAzureLogin( options.subscription );
 		await ensureResourceGroup( options );
+		await reuseExistingInfrastructure( options );
 		await deployFunctionInfrastructure( options );
 		if( options.provider === "azure" ) {
 			const { endpoint, principalId } = await ensureAppConfiguration( options );
@@ -201,8 +202,8 @@ async function resolveOptions( raw ) {
 		throw new Error( "Unable to determine function name." );
 	}
 
-	const resourceGroup = raw.resourceGroup ?? "comfyconfig-rg";
 	const region = raw.region ?? "eastus";
+	const resourceGroup = raw.resourceGroup ?? generateResourceGroupName( region );
 	const functionApp = raw.functionApp ?? generateFunctionAppName( functionName );
 	const storageAccount = raw.storageAccount ?? generateStorageAccountName( functionApp );
 	const subscription = raw.subscription ?? process.env.AZURE_SUBSCRIPTION_ID ?? process.env.AZ_SUBSCRIPTION_ID;
@@ -251,6 +252,7 @@ async function resolveOptions( raw ) {
 		region,
 		functionApp,
 		storageAccount,
+		storageAccountProvided: Boolean( raw.storageAccount ),
 		subscription,
 		appConfigEndpoint,
 		provider,
@@ -418,6 +420,30 @@ async function ensureAzureLogin( subscription ) {
 }
 
 async function ensureResourceGroup( options ) {
+	const showArgs = appendSubscription( [
+		"group",
+		"show",
+		"--name", options.resourceGroup,
+		"--query", "{name:name,location:location}",
+		"--output", "json",
+	], options.subscription );
+
+	try {
+		const { stdout } = await runCommand( "az", showArgs, { capture: true } );
+		const payload = parseJson( stdout );
+		if( payload?.location ) {
+			const normalized = String( payload.location ).trim();
+			if( normalized && normalized.toLowerCase() !== options.region.toLowerCase() ) {
+				console.log( `☁️  Resource group already exists in ${normalized}. Reusing existing location.` );
+				options.region = normalized;
+			}
+			return;
+		}
+	}
+	catch {
+		// Group does not exist; proceed to create it.
+	}
+
 	await runCommand( "az", appendSubscription( [
 		"group",
 		"create",
@@ -425,6 +451,54 @@ async function ensureResourceGroup( options ) {
 		"--location", options.region,
 		"--output", "none",
 	], options.subscription ), {} );
+}
+
+async function reuseExistingInfrastructure( options ) {
+	if( options.storageAccountProvided ) {
+		return;
+	}
+
+	const showArgs = appendSubscription( [
+		"functionapp",
+		"show",
+		"--name", options.functionApp,
+		"--resource-group", options.resourceGroup,
+		"--query", "{name:name}",
+		"--output", "json",
+	], options.subscription );
+
+	try {
+		await runCommand( "az", showArgs, { capture: true } );
+	}
+	catch {
+		return;
+	}
+
+	try {
+		const { stdout } = await runCommand( "az", appendSubscription( [
+			"functionapp",
+			"config",
+			"appsettings",
+			"list",
+			"--name", options.functionApp,
+			"--resource-group", options.resourceGroup,
+			"--output", "json",
+		], options.subscription ), { capture: true } );
+		const parsedSettings = parseJson( stdout );
+		const settings = Array.isArray( parsedSettings ) ? parsedSettings : [];
+		const storageSetting = settings.find( ( setting ) => setting?.name === "AzureWebJobsStorage" && typeof setting.value === "string" );
+		if( !storageSetting ) {
+			return;
+		}
+		const match = /AccountName=([^;]+)/i.exec( storageSetting.value );
+		if( match && match[ 1 ] ) {
+			options.storageAccount = match[ 1 ];
+			console.log( `☁️  Reusing existing storage account ${options.storageAccount}.` );
+		}
+	}
+	catch {
+		// Ignore inability to read settings; fall back to generated name.
+	}
 }
 
 async function ensureAppConfiguration( options ) {
@@ -610,6 +684,11 @@ function appendSubscription( args, subscription ) {
 	return [ ...args, "--subscription", subscription ];
 }
 
+function generateResourceGroupName( region ) {
+	const slug = slugify( region ) || "global";
+	return `comfyconfig-${slug}-rg`;
+}
+
 function generateFunctionAppName( base ) {
 	const cleanedBase = base.replace( /[^a-z0-9]/gi, "" ).toLowerCase() || "comfy";
 	let name = `comfyconfig-${cleanedBase}`;
@@ -706,6 +785,14 @@ function parseJson( text ) {
 
 function deterministicHash( value ) {
 	return createHash( "sha1" ).update( value ).digest( "hex" );
+}
+
+function slugify( value ) {
+	return String( value ?? "" )
+		.trim()
+		.toLowerCase()
+		.replace( /[^a-z0-9]+/g, "-" )
+		.replace( /^-+|-+$/g, "" );
 }
 
 function resolvePath( target ) {
