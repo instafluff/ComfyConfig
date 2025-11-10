@@ -204,7 +204,7 @@ async function resolveOptions( raw ) {
 
 	const region = raw.region ?? "eastus";
 	const resourceGroup = raw.resourceGroup ?? generateResourceGroupName( region );
-	const functionApp = raw.functionApp ?? generateFunctionAppName( functionName );
+	const functionApp = raw.functionApp ?? generateFunctionAppName( functionName, region );
 	const storageAccount = raw.storageAccount ?? generateStorageAccountName( functionApp );
 	const subscription = raw.subscription ?? process.env.AZURE_SUBSCRIPTION_ID ?? process.env.AZ_SUBSCRIPTION_ID;
 	const appConfigEndpoint = normalizeOptionalString( raw.appConfigEndpoint ?? process.env.APP_CONFIG_ENDPOINT );
@@ -689,11 +689,21 @@ function generateResourceGroupName( region ) {
 	return `comfyconfig-${slug}-rg`;
 }
 
-function generateFunctionAppName( base ) {
-	const cleanedBase = base.replace( /[^a-z0-9]/gi, "" ).toLowerCase() || "comfy";
-	let name = `comfyconfig-${cleanedBase}`;
-	if( name.length > 60 ) {
-		name = name.slice( 0, 60 );
+function generateFunctionAppName( base, region ) {
+	const baseSlug = slugify( base ) || "config";
+	const regionSlug = slugify( region ) || "global";
+	const prefix = "comfyconfig-";
+	const suffix = `-${regionSlug}`;
+	const maxLength = 60;
+	const budgetForBase = Math.max( 1, maxLength - prefix.length - suffix.length );
+	let trimmedBase = baseSlug.slice( 0, budgetForBase );
+	trimmedBase = trimmedBase.replace( /-+$/g, "" ) || "config";
+	let name = `${prefix}${trimmedBase}${suffix}`.replace( /-+/g, "-" );
+	if( name.length > maxLength ) {
+		name = name.slice( 0, maxLength );
+		if( name.endsWith( "-" ) ) {
+			name = name.slice( 0, -1 );
+		}
 	}
 	if( name.length < 6 ) {
 		name = name.padEnd( 6, "a" );
